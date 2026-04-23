@@ -1,0 +1,170 @@
+<!-- 
+  ============================================================
+  EWMS - Auth & Access Component (Client-side)
+  Beautiful Login UI + Admin Staff Management Modal
+  ============================================================
+-->
+
+<!-- 1. LOGIN VIEWPORT -->
+<div id="login-viewport" class="fixed inset-0 bg-[#f5f8fb] z-[1000] flex flex-col justify-center px-6 transition-all duration-500">
+  <div class="bg-white rounded-xl p-8 shadow-xl shadow-slate-200/50 w-full max-w-sm mx-auto space-y-8">
+    <div class="text-center space-y-2">
+      <h1 class="text-3xl font-black text-primary tracking-tighter">Login</h1>
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-[3px]">Access Management System</p>
+    </div>
+    
+    <div class="space-y-4">
+      <div class="space-y-1.5">
+        <label class="text-[11px] font-bold text-slate-500 uppercase">ชื่อผู้ใช้งาน</label>
+        <input type="text" id="login-username" class="w-full bg-slate-50 border border-slate-100 rounded-xl p-4 text-sm font-bold text-slate-700 outline-none focus:border-primary focus:bg-white transition-colors" placeholder="Username">
+      </div>
+      
+      <div class="space-y-1.5">
+        <label class="text-[11px] font-bold text-slate-500 uppercase">รหัสผ่าน (PIN)</label>
+        <input type="password" id="login-pin" class="w-full bg-slate-50 border border-slate-100 rounded-xl p-4 text-sm font-bold text-slate-700 outline-none focus:border-primary focus:bg-white transition-colors tracking-[0.5em] text-center" placeholder="••••••" inputmode="numeric" maxlength="10" onkeydown="if(event.key==='Enter')handleLogin()">
+      </div>
+    </div>
+    
+    <button id="btnLogin" onclick="handleLogin()" class="w-full bg-primary text-white font-bold py-4 rounded-2xl shadow-lg shadow-primary/30 active:scale-95 transition-transform flex items-center justify-center gap-2">
+      <span class="material-symbols-rounded text-sm">lock_open</span> เข้าสู่ระบบ
+    </button>
+  </div>
+</div>
+
+<!-- 2. STAFF MANAGEMENT MODAL (ADMIN ONLY) -->
+<div id="staffEditModal" class="fixed inset-0 z-[1001] bg-black/40 backdrop-blur-sm hidden flex items-center justify-center p-6">
+  <div class="bg-white w-full max-w-sm rounded-2xl p-8 shadow-2xl space-y-6">
+    <div class="flex justify-between items-center">
+      <h3 id="staff-modal-title" class="text-lg font-black text-slate-800">จัดการเจ้าหน้าที่</h3>
+      <button onclick="closeStaffModal()" class="text-slate-400"><span class="material-symbols-rounded">close</span></button>
+    </div>
+
+    <div class="space-y-4">
+      <div>
+        <label class="text-[10px] font-bold text-slate-400 uppercase">Username</label>
+        <input type="text" id="staff-username" class="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm font-bold outline-none focus:border-primary">
+      </div>
+      <div>
+        <label class="text-[10px] font-bold text-slate-400 uppercase">ชื่อแสดงผล</label>
+        <input type="text" id="staff-name" class="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm font-bold outline-none focus:border-primary">
+      </div>
+      <div>
+        <label class="text-[10px] font-bold text-slate-400 uppercase">รหัสผ่านใหม่ (ทิ้งว่างถ้าไม่เปลี่ยน)</label>
+        <input type="password" id="staff-pin" class="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm font-bold outline-none focus:border-primary" placeholder="••••••">
+      </div>
+      <div>
+        <label class="text-[10px] font-bold text-slate-400 uppercase">ระดับสิทธิ์</label>
+        <select id="staff-role" class="w-full bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm font-bold outline-none focus:border-primary">
+          <option value="STAFF">STAFF (เจ้าหน้าที่)</option>
+          <option value="ADMIN">ADMIN (ผู้ดูแลระบบ)</option>
+        </select>
+      </div>
+    </div>
+
+    <button onclick="submitStaffEdit()" class="w-full bg-primary text-white font-bold py-4 rounded-2xl shadow-lg active:scale-95 transition-transform">
+      บันทึกข้อมูล
+    </button>
+  </div>
+</div>
+
+<style>
+  /* Base Transitions */
+  #login-viewport.hidden { display: none; }
+  .animate-spin { animation: spin 1s linear infinite; }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+</style>
+
+<script>
+  /**
+   * handleLogin()
+   */
+  function handleLogin() {
+    const user = document.getElementById('login-username').value;
+    const pin = document.getElementById('login-pin').value;
+
+    if (!user || !pin) {
+      alert('กรุณากรอกชื่อผู้ใช้งานและรหัสผ่าน');
+      return;
+    }
+
+    const btn = document.getElementById('btnLogin');
+    btn.innerHTML = '<span class="material-symbols-rounded animate-spin text-sm">refresh</span> กำลังตรวจสอบ...';
+    btn.disabled = true;
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        if (res.success) {
+          localStorage.setItem('ewms_auth_user', user);
+          localStorage.setItem('ewms_auth_token', res.token);
+          
+          // Hide login UI
+          const loginView = document.getElementById('login-viewport');
+          loginView.style.opacity = '0';
+          setTimeout(() => {
+            loginView.classList.add('hidden');
+            // Notify main app
+            if (window.onLoginSuccess) window.onLoginSuccess(res);
+          }, 500);
+        } else {
+          alert(res.error || 'Login Failed');
+          btn.innerHTML = '<span class="material-symbols-rounded text-sm">lock_open</span> เข้าสู่ระบบ';
+          btn.disabled = false;
+        }
+      })
+      .withFailureHandler(function(err) {
+        alert('System Error: ' + err.message);
+        btn.innerHTML = '<span class="material-symbols-rounded text-sm">lock_open</span> เข้าสู่ระบบ';
+        btn.disabled = false;
+      })
+      .verifyLogin(user, pin);
+  }
+
+  /**
+   * logout()
+   */
+  function logout() {
+    const token = localStorage.getItem('ewms_auth_token');
+    if (token) google.script.run.clearSession(token);
+    
+    localStorage.removeItem('ewms_auth_user');
+    localStorage.removeItem('ewms_auth_token');
+    
+    document.getElementById('login-username').value = '';
+    document.getElementById('login-pin').value = '';
+    document.getElementById('login-viewport').classList.remove('hidden');
+    document.getElementById('login-viewport').style.opacity = '1';
+  }
+
+  /**
+   * Staff Management Functions (Call from your Admin Page)
+   */
+  function openStaffModal(username, name, role) {
+    document.getElementById('staff-username').value = username || '';
+    document.getElementById('staff-name').value = name || '';
+    document.getElementById('staff-pin').value = '';
+    document.getElementById('staff-role').value = role || 'STAFF';
+    document.getElementById('staff-username').readOnly = !!username;
+    document.getElementById('staffEditModal').classList.remove('hidden');
+  }
+
+  function closeStaffModal() {
+    document.getElementById('staffEditModal').classList.add('hidden');
+  }
+
+  function submitStaffEdit() {
+    const data = {
+      username: document.getElementById('staff-username').value,
+      name: document.getElementById('staff-name').value,
+      pin: document.getElementById('staff-pin').value,
+      role: document.getElementById('staff-role').value
+    };
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        alert(res);
+        closeStaffModal();
+        if (window.onStaffUpdated) window.onStaffUpdated();
+      })
+      .saveStaff(localStorage.getItem('ewms_auth_token'), data);
+  }
+</script>
